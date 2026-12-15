@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>🚀 Космический мышиный тренажёр</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(ellipse at top, #1a1040 0%, #080818 60%, #000 100%);
+    color: #e8f0ff;
+    font-family: "Segoe UI", Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 14px;
+    overflow-x: hidden;
+  }
+  h1 {
+    margin: 6px 0 4px;
+    font-size: 24px;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #00e5ff, #b14bff, #ff4bd8);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 30px rgba(120, 80, 255, .5);
+  }
+  .sub { color: #8b93c8; font-size: 13px; margin-bottom: 10px; text-align: center; max-width: 780px; line-height: 1.5; }
+  .panel {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .stat {
+    background: rgba(30, 40, 90, .6);
+    border: 1px solid #3a4a9a;
+    border-radius: 10px;
+    padding: 7px 14px;
+    font-size: 13px;
+    min-width: 92px;
+    text-align: center;
+    box-shadow: 0 0 12px rgba(80, 120, 255, .15);
+  }
+  .stat b { color: #00e5ff; font-size: 17px; display: block; text-shadow: 0 0 8px rgba(0,229,255,.7); }
+  button {
+    background: linear-gradient(180deg, #7a3bff, #4a1fd8);
+    border: 1px solid #a87bff;
+    color: #fff;
+    padding: 11px 26px;
+    font-size: 15px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 700;
+    letter-spacing: 1px;
+    transition: .15s;
+    box-shadow: 0 0 18px rgba(140, 80, 255, .5);
+  }
+  button:hover:not(:disabled) { filter: brightness(1.2); box-shadow: 0 0 28px rgba(180, 120, 255, .8); }
+  button:disabled { opacity: .4; cursor: default; box-shadow: none; }
+  #resetBtn {
+    background: linear-gradient(180deg, #ff4b6e, #c02040);
+    border-color: #ff8fa8;
+    box-shadow: 0 0 18px rgba(255, 75, 110, .5);
+  }
+  #replayBtn {
+    background: linear-gradient(180deg, #00c47a, #008a55);
+    border-color: #7dffb5;
+    box-shadow: 0 0 18px rgba(0, 196, 122, .5);
+    display: none;
+  }
+  canvas {
+    background: #05060f;
+    border-radius: 16px;
+    border: 1px solid #3a4a9a;
+    cursor: none;
+    box-shadow: 0 0 40px rgba(80, 120, 255, .25), inset 0 0 60px rgba(0, 0, 0, .6);
+  }
+  .msg { height: 24px; margin-top: 8px; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
+  .ok { color: #00ff9d; text-shadow: 0 0 10px rgba(0,255,157,.7); }
+  .bad { color: #ff4b6e; text-shadow: 0 0 10px rgba(255,75,110,.7); }
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+    font-size: 12px; color: #8b93c8; margin-top: 6px;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+
+<h1>🚀 КОСМИЧЕСКИЙ ТРЕНАЖЁР</h1>
+<div class="sub">
+  Сначала <b>ПКМ</b> — открой все ворота 🔒 и сбей все щиты ⚡. Только после этого можно <b>зажать ЛКМ</b> в зелёной точке и вести курсор к синей, обходя красные астероиды. <b>Отпусти ЛКМ на синей</b> — победа! Отпустил раньше — проигрыш.
+</div>
+
+<div class="panel">
+  <div class="stat">Уровень<b id="lvl">1 / 6</b></div>
+  <div class="stat">Время<b id="timer">0.00</b></div>
+  <div class="stat">Лучшее<b id="best">—</b></div>
+  <div class="stat">Попыток<b id="tries">0</b></div>
+  <button id="startBtn">СТАРТ</button>
+  <button id="replayBtn">ПОВТОР</button>
+  <button id="resetBtn">СБРОС</button>
+</div>
+
+<canvas id="cv" width="900" height="540"></canvas>
+<div class="msg" id="msg"></div>
+
+<div class="legend">
+  <span><i class="dot" style="background:#3ddc84"></i> старт</span>
+  <span><i class="dot" style="background:#4b8bff"></i> финиш</span>
+  <span><i class="dot" style="background:#ff4d6d"></i> астероид</span>
+  <span><i class="dot" style="background:#ffb800"></i> ворота (ПКМ — открыть)</span>
+  <span><i class="dot" style="background:#b14bff"></i> щит (ПКМ — сбить)</span>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+const lvlEl = document.getElementById('lvl');
+const timerEl = document.getElementById('timer');
+const bestEl = document.getElementById('best');
+const triesEl = document.getElementById('tries');
+const startBtn = document.getElementById('startBtn');
+const replayBtn = document.getElementById('replayBtn');
+const resetBtn = document.getElementById('resetBtn');
+const msgEl = document.getElementById('msg');
+
+const START_R = 11;
+const GOAL_R = 12;
+
+// ================= ЗВУК =================
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(freq, dur, type, vol, when) {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + (when || 0);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+const sfx = {
+  start() { ensureAudio(); beep(660, 0.08, 'square', 0.12); beep(880, 0.1, 'square', 0.12, 0.08); },
+  win() {
+    ensureAudio();
+    [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.14, 'triangle', 0.16, i * 0.1));
+  },
+  fail() {
+    ensureAudio();
+    beep(220, 0.18, 'sawtooth', 0.18);
+    beep(140, 0.3, 'sawtooth', 0.18, 0.12);
+  },
+  gate() { ensureAudio(); beep(1200, 0.07, 'square', 0.1); beep(1600, 0.07, 'square', 0.1, 0.05); },
+  shield() {
+    ensureAudio();
+    beep(900, 0.08, 'triangle', 0.12);
+    beep(1400, 0.12, 'triangle', 0.12, 0.06);
+  },
+  blocked() {
+    ensureAudio();
+    beep(180, 0.12, 'square', 0.14);
+    beep(140, 0.15, 'square', 0.14, 0.1);
+  },
+  tick() { ensureAudio(); beep(300, 0.03, 'sine', 0.04); }
+};
+
+// ================= УРОВНИ =================
+const levels = [
+  {
+    name: 'Взлёт',
+    start: {x: 70, y: 270}, goal: {x: 830, y: 270},
+    walls: [
+      {x: 320, y: 100, w: 40, h: 220},
+      {x: 560, y: 220, w: 40, h: 220}
+    ],
+    circles: [], gates: [], shields: []
+  },
+  {
+    name: 'Пояс астероидов',
+    start: {x: 70, y: 60}, goal: {x: 830, y: 480},
+    walls: [
+      {x: 200, y: 170, w: 260, h: 36},
+      {x: 440, y: 330, w: 260, h: 36},
+      {x: 640, y: 60,  w: 36, h: 200}
+    ],
+    circles: [
+      {x: 520, y: 120, r: 28},
+      {x: 300, y: 420, r: 30}
+    ],
+    gates: [], shields: []
+  },
+  {
+    name: 'Ворота',
+    start: {x: 70, y: 480}, goal: {x: 830, y: 60},
+    walls: [
+      {x: 180, y: 100, w: 36, h: 240},
+      {x: 480, y: 80,  w: 36, h: 240},
+      {x: 660, y: 260, w: 36, h: 220}
+    ],
+    circles: [],
+    gates: [
+      {x: 300, y: 260, w: 36, h: 200, closed: true},
+      {x: 600, y: 60,  w: 36, h: 160, closed: true}
+    ],
+    shields: []
+  },
+  {
+    name: 'Щиты',
+    start: {x: 60, y: 270}, goal: {x: 840, y: 270},
+    walls: [
+      {x: 200, y: 60,  w: 30, h: 200},
+      {x: 200, y: 340, w: 30, h: 160},
+      {x: 360, y: 160, w: 30, h: 220},
+      {x: 360, y: 420, w: 30, h: 80},
+      {x: 520, y: 60,  w: 30, h: 200},
+      {x: 520, y: 340, w: 30, h: 160},
+      {x: 680, y: 160, w: 30, h: 220}
+    ],
+    circles: [],
+    gates: [],
+    shields: [
+      {x: 290, y: 270, r: 30, alive: true},
+      {x: 450, y: 100, r: 28, alive: true},
+      {x: 610, y: 440, r: 28, alive: true}
+    ]
+  },
+  {
+    name: 'Лабиринт',
+    start: {x: 50, y: 50}, goal: {x: 850, y: 490},
+    walls: [
+      {x: 140, y: 130, w: 26, h: 260},
+      {x: 260, y: 230, w: 26, h: 220},
+      {x: 380, y: 70,  w: 26, h: 260},
+      {x: 500, y: 230, w: 26, h: 240},
+      {x: 620, y: 90,  w: 26, h: 260},
+      {x: 740, y: 210, w: 26, h: 220}
+    ],
+    circles: [
+      {x: 320, y: 480, r: 26},
+      {x: 440, y: 150, r: 22},
+      {x: 560, y: 490, r: 26},
+      {x: 680, y: 160, r: 22}
+    ],
+    gates: [
+      {x: 190, y: 380, w: 32, h: 120, closed: true},
+      {x: 560, y: 280, w: 32, h: 120, closed: true}
+    ],
+    shields: [
+      {x: 470, y: 300, r: 26, alive: true},
+      {x: 780, y: 120, r: 24, alive: true}
+    ]
+  },
+  {
+    name: 'Финальная битва',
+    start: {x: 50, y: 490}, goal: {x: 850, y: 50},
+    walls: [
+      {x: 160, y: 100, w: 28, h: 220},
+      {x: 300, y: 220, w: 28, h: 240},
+      {x: 440, y: 60,  w: 28, h: 240},
+      {x: 580, y: 220, w: 28, h: 240},
+      {x: 720, y: 100, w: 28, h: 220}
+    ],
+    circles: [
+      {x: 380, y: 470, r: 26},
+      {x: 520, y: 140, r: 24},
+      {x: 660, y: 470, r: 26}
+    ],
+    gates: [
+      {x: 240, y: 60, w: 32, h: 120, closed: true},
+      {x: 520, y: 360, w: 32, h: 120, closed: true}
+    ],
+    shields: [
+      {x: 360, y: 300, r: 26, alive: true},
+      {x: 600, y: 120, r: 24, alive: true}
+    ]
+  }
+];
+
+let current = 0;
+let playing = false;
+let finished = false;
+let leftStart = false;
+let holding = false;
+let startTime = 0;
+let rafId = null;
+let tries = 0;
+let bests = {};
+try { bests = JSON.parse(localStorage.getItem('spaceMouseBest') || '{}'); } catch(e) { bests = {}; }
+let mouse = {x: -100, y: -100};
+let hoverTarget = null;
+let justWonLevel = false;
+let stars = [];
+for (let i = 0; i < 90; i++) {
+  stars.push({x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.6 + 0.3, p: Math.random() * Math.PI * 2});
+}
+
+// ================= ОТРИСОВКА =================
+function fillRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawStars(t) {
+  for (const s of stars) {
+    const a = 0.35 + 0.35 * Math.sin(t / 600 + s.p);
+    ctx.fillStyle = `rgba(160,190,255,${a})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function draw() {
+  const L = levels[current];
+  const t = performance.now();
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.fillStyle = '#05060f';
+  ctx.fillRect(0, 0, W, H);
+  drawStars(t);
+
+  ctx.strokeStyle = 'rgba(60, 90, 200, 0.12)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 45) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 45) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // астероиды
+  ctx.fillStyle = '#ff4d6d';
+  ctx.shadowColor = '#ff4d6d';
+  ctx.shadowBlur = 16;
+  L.walls.forEach(w => fillRoundRect(w.x, w.y, w.w, w.h, 7));
+  L.circles.forEach(c => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.shadowBlur = 0;
+
+  // ворота
+  L.gates.forEach(g => {
+    if (g.closed) {
+      ctx.fillStyle = '#ffb800';
+      ctx.shadowColor = '#ffb800';
+      ctx.shadowBlur = 18;
+      fillRoundRect(g.x, g.y, g.w, g.h, 6);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#1a1a2e';
+      ctx.font = 'bold 14px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔒', g.x + g.w / 2, g.y + g.h / 2 + 5);
+
+      if (hoverTarget && hoverTarget.type === 'gate' && hoverTarget.obj === g) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([]);
+        ctx.strokeRect(g.x - 4, g.y - 4, g.w + 8, g.h + 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('ПКМ — открыть', g.x + g.w / 2, g.y - 12);
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(0, 255, 157, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.strokeRect(g.x, g.y, g.w, g.h);
+      ctx.setLineDash([]);
+    }
+  });
+
+  // щиты
+  L.shields.forEach(s => {
+    if (s.alive) {
+      const pulse = 0.6 + 0.4 * Math.sin(t / 200 + s.x);
+      ctx.fillStyle = `rgba(177, 75, 255, ${0.75 + 0.2 * pulse})`;
+      ctx.shadowColor = '#b14bff';
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡', s.x, s.y + 6);
+
+      if (hoverTarget && hoverTarget.type === 'shield' && hoverTarget.obj === s) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('ПКМ — сбить', s.x, s.y - s.r - 10);
+      }
+    }
+  });
+
+  // старт
+  const ready = isLevelReady();
+  const pulseStart = leftStart ? 0.7 : 1;
+  ctx.fillStyle = leftStart ? '#3ddc84' : (ready ? '#7dffb5' : '#6b7280');
+  ctx.shadowColor = ready ? '#3ddc84' : '#444';
+  ctx.shadowBlur = leftStart ? 14 : (ready ? 28 * pulseStart : 8);
+  ctx.beginPath();
+  ctx.arc(L.start.x, L.start.y, START_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // если не готов — рисуем замок рядом со стартом
+  if (!ready) {
+    ctx.fillStyle = '#ffb800';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('🔒', L.start.x + 22, L.start.y + 6);
+  }
+
+  // финиш
+  const onGoal = Math.hypot(mouse.x - L.goal.x, mouse.y - L.goal.y) <= GOAL_R + 2;
+  const canWin = onGoal && holding && leftStart;
+  ctx.fillStyle = canWin ? '#7dffb5' : '#4b8bff';
+  ctx.shadowColor = canWin ? '#3ddc84' : '#4b8bff';
+  ctx.shadowBlur = canWin ? 30 : 18;
+  ctx.beginPath();
+  ctx.arc(L.goal.x, L.goal.y, GOAL_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // курсор
+  if (playing || finished) {
+    const col = playing ? (holding ? '#ffffff' : '#ff6b81') : '#7ef0c0';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(mouse.x - 3, mouse.y); ctx.lineTo(mouse.x + 3, mouse.y);
+    ctx.moveTo(mouse.x, mouse.y - 3); ctx.lineTo(mouse.x, mouse.y + 3);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(139, 147, 200, 0.7)';
+  ctx.font = '13px Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Уровень ${current + 1}: ${L.name}`, 14, 22);
+
+  // индикатор готовности уровня
+  if (!ready) {
+    const left = countRemainingTargets();
+    ctx.fillStyle = 'rgba(255, 184, 0, 0.9)';
+    ctx.font = 'bold 13px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(`🔒 Осталось целей ПКМ: ${left}`, 14, 40);
+  }
+
+  if (hoverTarget) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      hoverTarget.type === 'gate' ? 'Нажми ПКМ, чтобы открыть ворота' : 'Нажми ПКМ, чтобы сбить щит',
+      W / 2, H - 14
+    );
+  }
+}
+
+// ================= ЛОГИКА =================
+function isColliding(p) {
+  const L = levels[current];
+  for (const w of L.walls) {
+    if (p.x > w.x - 2 && p.x < w.x + w.w + 2 && p.y > w.y - 2 && p.y < w.y + w.h + 2) return true;
+  }
+  for (const c of L.circles) {
+    if (Math.hypot(p.x - c.x, p.y - c.y) < c.r + 2) return true;
+  }
+  for (const g of L.gates) {
+    if (g.closed && p.x > g.x - 2 && p.x < g.x + g.w + 2 && p.y > g.y - 2 && p.y < g.y + g.h + 2) return true;
+  }
+  for (const s of L.shields) {
+    if (s.alive && Math.hypot(p.x - s.x, p.y - s.y) < s.r + 2) return true;
+  }
+  return false;
+}
+
+function reachedGoal(p) {
+  const g = levels[current].goal;
+  return Math.hypot(p.x - g.x, p.y - g.y) <= GOAL_R + 2;
+}
+
+function getPos(e) {
+  const r = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top) * (H / r.height)
+  };
+}
+
+function findHoverTarget(pos) {
+  const L = levels[current];
+  for (const g of L.gates) {
+    if (g.closed && pos.x > g.x - 6 && pos.x < g.x + g.w + 6 &&
+        pos.y > g.y - 6 && pos.y < g.y + g.h + 6) {
+      return {type: 'gate', obj: g};
+    }
+  }
+  for (const s of L.shields) {
+    if (s.alive && Math.hypot(pos.x - s.x, pos.y - s.y) <= s.r + 8) {
+      return {type: 'shield', obj: s};
+    }
+  }
+  return null;
+}
+
+// Готов ли уровень: все ворота открыты и все щиты сбиты
+function isLevelReady() {
+  const L = levels[current];
+  for (const g of L.gates) if (g.closed) return false;
+  for (const s of L.shields) if (s.alive) return false;
+  return true;
+}
+
+function countRemainingTargets() {
+  const L = levels[current];
+  let n = 0;
+  for (const g of L.gates) if (g.closed) n++;
+  for (const s of L.shields) if (s.alive) n++;
+  return n;
+}
+
+// ПКМ — открыть ворота / сбить щит
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  ensureAudio();
+
+  const pos = getPos(e);
+  const L = levels[current];
+
+  for (const g of L.gates) {
+    if (g.closed && pos.x > g.x - 10 && pos.x < g.x + g.w + 10 &&
+        pos.y > g.y - 10 && pos.y < g.y + g.h + 10) {
+      g.closed = false;
+      sfx.gate();
+      msgEl.textContent = isLevelReady() ? '🔓 Ворота открыты! Путь к старту свободен!' : '🔓 Ворота открыты!';
+      msgEl.className = 'msg ok';
+      hoverTarget = null;
+      draw();
+      return;
+    }
+  }
+
+  for (const s of L.shields) {
+    if (s.alive && Math.hypot(pos.x - s.x, pos.y - s.y) <= s.r + 8) {
+      s.alive = false;
+      sfx.shield();
+      msgEl.textContent = isLevelReady() ? '💥 Щит сбит! Путь к старту свободен!' : '💥 Щит сбит!';
+      msgEl.className = 'msg ok';
+      hoverTarget = null;
+      draw();
+      return;
+    }
+  }
+
+  sfx.tick();
+});
+
+// ЛКМ вниз
+cv.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  ensureAudio();
+  holding = true;
+  if (!playing || finished) { draw(); return; }
+
+  const L = levels[current];
+
+  // Сначала проверяем, готов ли уровень
+  if (!isLevelReady()) {
+    sfx.blocked();
+    const n = countRemainingTargets();
+    msgEl.textContent = `🔒 Сначала открой ворота и сбей щиты (ПКМ)! Осталось целей: ${n}`;
+    msgEl.className = 'msg bad';
+    holding = false; // сбрасываем удержание, чтобы не начать движение
+    draw();
+    return;
+  }
+
+  if (Math.hypot(mouse.x - L.start.x, mouse.y - L.start.y) <= START_R + 4) {
+    leftStart = true;
+    msgEl.textContent = '';
+    msgEl.className = 'msg';
+    draw();
+  } else if (!leftStart) {
+    msgEl.textContent = '⚠️ Зажми кнопку именно в зелёной точке!';
+    msgEl.className = 'msg bad';
+    draw();
+  }
+});
+
+// ЛКМ вверх
+window.addEventListener('mouseup', e => {
+  if (e.button !== 0) return;
+  holding = false;
+
+  if (playing && !finished && leftStart) {
+    if (reachedGoal(mouse)) {
+      win();
+      return;
+    }
+    fail('❌ Ты отпустил кнопку не на синем кружке!');
+    return;
+  }
+  draw();
+});
+
+// движение
+cv.addEventListener('mousemove', e => {
+  mouse = getPos(e);
+  hoverTarget = findHoverTarget(mouse);
+
+  if (!playing || finished) { draw(); return; }
+
+  const L = levels[current];
+
+  if (Math.hypot(mouse.x - L.start.x, mouse.y - L.start.y) <= START_R + 2) {
+    if (holding && isLevelReady()) leftStart = true;
+    draw();
+    return;
+  }
+
+  if (!leftStart) { draw(); return; }
+
+  if (!holding) {
+    fail('❌ Ты отпустил кнопку!');
+    return;
+  }
+
+  if (isColliding(mouse)) {
+    fail('❌ Столкновение!');
+    return;
+  }
+
+  draw();
+});
+
+cv.addEventListener('mouseleave', () => {
+  hoverTarget = null;
+  if (playing && !finished && leftStart && holding) {
+    fail('❌ Курсор вышел за пределы поля!');
+  }
+});
+
+function tick() {
+  if (playing) {
+    timerEl.textContent = ((performance.now() - startTime) / 1000).toFixed(2);
+    rafId = requestAnimationFrame(tick);
+  }
+}
+
+function startLevel() {
+  const L = levels[current];
+  L.gates.forEach(g => g.closed = true);
+  L.shields.forEach(s => s.alive = true);
+
+  playing = true;
+  finished = false;
+  leftStart = false;
+  holding = false;
+  hoverTarget = null;
+  justWonLevel = false;
+  msgEl.textContent = '';
+  msgEl.className = 'msg';
+  startBtn.disabled = true;
+  replayBtn.style.display = 'none';
+  mouse = {x: L.start.x, y: L.start.y};
+  startTime = performance.now();
+  timerEl.textContent = '0.00';
+  sfx.start();
+  tick();
+  draw();
+  cv.focus && cv.focus();
+}
+
+function fail(text) {
+  playing = false;
+  finished = false;
+  leftStart = false;
+  holding = false;
+  cancelAnimationFrame(rafId);
+  startBtn.disabled = false;
+  tries++;
+  triesEl.textContent = tries;
+  msgEl.textContent = text;
+  msgEl.className = 'msg bad';
+  timerEl.textContent = ((performance.now() - startTime) / 1000).toFixed(2);
+  sfx.fail();
+  draw();
+}
+
+function win() {
+  playing = false;
+  finished = true;
+  holding = false;
+  cancelAnimationFrame(rafId);
+  const t = (performance.now() - startTime) / 1000;
+  timerEl.textContent = t.toFixed(2);
+
+  const key = 'lvl' + current;
+  if (!bests[key] || t < bests[key]) {
+    bests[key] = t;
+    try { localStorage.setItem('spaceMouseBest', JSON.stringify(bests)); } catch(e) {}
+  }
+
+  justWonLevel = true;
+  replayBtn.style.display = 'inline-block';
+  startBtn.disabled = false;
+
+  if (current < levels.length - 1) {
+    msgEl.textContent = `✅ Уровень ${current + 1} («${levels[current].name}») пройден за ${t.toFixed(2)} с! Нажми «ПОВТОР» или «ДАЛЕЕ ▶».`;
+    msgEl.className = 'msg ok';
+    startBtn.textContent = 'ДАЛЕЕ ▶';
+    sfx.win();
+    draw();
+  } else {
+    msgEl.textContent = `🏆 Все уровни пройдены! Последний за ${t.toFixed(2)} с. Попыток: ${tries}`;
+    msgEl.className = 'msg ok';
+    startBtn.textContent = 'ЗАНОВО';
+    sfx.win();
+    draw();
+  }
+}
+
+function updateHUD() {
+  lvlEl.textContent = (current + 1) + ' / ' + levels.length;
+  const b = bests['lvl' + current];
+  bestEl.textContent = b ? b.toFixed(2) : '—';
+  triesEl.textContent = tries;
+}
+
+startBtn.addEventListener('click', () => {
+  ensureAudio();
+  if (current >= levels.length) {
+    current = 0;
+    tries = 0;
+    updateHUD();
+    startLevel();
+    return;
+  }
+  if (justWonLevel && current < levels.length - 1) {
+    current++;
+    tries = 0;
+    updateHUD();
+    startBtn.textContent = 'СТАРТ';
+    startLevel();
+    return;
+  }
+  startLevel();
+});
+
+replayBtn.addEventListener('click', () => {
+  ensureAudio();
+  tries = 0;
+  startBtn.textContent = 'СТАРТ';
+  updateHUD();
+  startLevel();
+});
+
+resetBtn.addEventListener('click', () => {
+  ensureAudio();
+  playing = false;
+  finished = false;
+  leftStart = false;
+  holding = false;
+  justWonLevel = false;
+  cancelAnimationFrame(rafId);
+  current = 0;
+  tries = 0;
+  hoverTarget = null;
+  msgEl.textContent = '🔄 Сброс на 1-й уровень';
+  msgEl.className = 'msg ok';
+  startBtn.textContent = 'СТАРТ';
+  startBtn.disabled = false;
+  replayBtn.style.display = 'none';
+  timerEl.textContent = '0.00';
+  updateHUD();
+  draw();
+});
+
+function idleAnim() {
+  if (!playing) draw();
+  requestAnimationFrame(idleAnim);
+}
+
+try {
+  updateHUD();
+  draw();
+  idleAnim();
+} catch (err) {
+  console.error('Ошибка инициализации:', err);
+  msgEl.textContent = 'Ошибка отрисовки: ' + err.message;
+  msgEl.className = 'msg bad';
+}
+</script>
+
+</body>
+</html>
