@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>⌨️ Клавиатурный тренажёр АПРО — 4 уровня</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+  body {
+    font-family: 'Segoe UI', 'Comic Sans MS', sans-serif;
+    background: linear-gradient(180deg, #1b3a5c 0%, #2c5f8a 40%, #4a90c2 70%, #a8d8f0 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #fff;
+    overflow-x: hidden;
+  }
+
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .flake {
+    position: absolute; top: -20px; color: #fff; opacity: 0.8;
+    animation: fall linear infinite; text-shadow: 0 0 6px #bfe9ff;
+  }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+  #hud {
+    position: relative; z-index: 5; width: 100%; max-width: 960px;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 20px; margin-top: 10px;
+    background: rgba(10, 30, 55, 0.55); border-radius: 16px;
+    border: 2px solid rgba(160, 220, 255, 0.35);
+    backdrop-filter: blur(4px); font-size: 17px;
+    flex-wrap: wrap; gap: 8px;
+  }
+  #hud .item { font-weight: 600; }
+  #hud .value { color: #ffe680; font-variant-numeric: tabular-nums; }
+
+  #taskArea {
+    position: relative; z-index: 5;
+    margin: 18px 0 6px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  #taskLabel {
+    font-size: 15px; color: #b8e2ff; margin-bottom: 4px;
+    text-transform: uppercase; letter-spacing: 2px;
+  }
+  #bigLetter {
+    font-size: 120px; font-weight: 900; line-height: 1;
+    color: #ffffff;
+    text-shadow: 0 0 30px #7ec8ff, 0 0 60px #4a90c2;
+    transition: transform 0.15s;
+  }
+  #bigLetter.good { animation: goodPulse 0.35s ease-out; }
+  #bigLetter.bad  { animation: badShake 0.3s ease-out; }
+  @keyframes goodPulse {
+    0%   { transform: scale(1); color: #fff; }
+    40%  { transform: scale(1.25); color: #b6ffb0; text-shadow: 0 0 40px #7dff7d; }
+    100% { transform: scale(1); color: #fff; }
+  }
+  @keyframes badShake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-12px); color: #ff8080; }
+    75% { transform: translateX(12px); color: #ff8080; }
+  }
+
+  #fingerHint {
+    margin-top: 8px;
+    font-size: 20px; font-weight: 700;
+    color: #ffe680;
+    min-height: 26px;
+  }
+
+  #keyboard {
+    position: relative; z-index: 5;
+    margin: 14px 0 20px;
+    width: 100%;
+    max-width: 960px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    padding: 14px 10px;
+    background: rgba(10, 30, 55, 0.35);
+    border-radius: 18px;
+    border: 2px solid rgba(160, 220, 255, 0.3);
+  }
+  .krow { display: flex; gap: 7px; justify-content: center; width: 100%; }
+  .key {
+    flex: 0 0 auto;
+    width: 58px; height: 58px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #f4fbff, #cbe9ff);
+    color: #0b2a44;
+    font-size: 22px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid #e8f7ff;
+    box-shadow: 0 5px 0 #6aa8d6, 0 6px 12px rgba(0,0,0,0.25);
+    transition: transform 0.06s, box-shadow 0.06s, background 0.1s;
+    position: relative;
+  }
+  .key.dim {
+    background: linear-gradient(180deg, #9fc3dd, #6d9bbd);
+    color: rgba(255,255,255,0.45);
+    box-shadow: 0 4px 0 #4a7a9c, 0 4px 8px rgba(0,0,0,0.2);
+    transform: translateY(2px);
+  }
+  .key.target {
+    background: linear-gradient(180deg, #fff6c8, #ffe680);
+    color: #6b4d00;
+    box-shadow: 0 5px 0 #c9a200, 0 0 22px 4px #ffe680;
+    animation: targetPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes targetPulse {
+    0%, 100% { box-shadow: 0 5px 0 #c9a200, 0 0 18px 3px #ffe680; }
+    50%      { box-shadow: 0 5px 0 #c9a200, 0 0 30px 8px #fff3a0; }
+  }
+  .key.pressed {
+    transform: translateY(5px);
+    box-shadow: 0 0 0 #6aa8d6, 0 2px 6px rgba(0,0,0,0.3);
+    background: linear-gradient(180deg, #b6ffb0, #6ee06e);
+    color: #0b2a44;
+  }
+  .key .finger {
+    position: absolute; bottom: 2px; left: 0; right: 0;
+    text-align: center;
+    font-size: 9px; font-weight: 700; opacity: 0.55;
+    line-height: 1;
+  }
+  .key.target .finger { opacity: 1; }
+
+  .btn {
+    font-family: inherit; font-size: 19px; font-weight: 700;
+    padding: 12px 34px; border: none; border-radius: 40px;
+    cursor: pointer; color: #0b2a44;
+    background: linear-gradient(180deg, #ffffff, #9fdcff);
+    box-shadow: 0 5px 0 #3a86c0, 0 8px 20px rgba(0,0,0,0.35);
+    transition: transform 0.08s, box-shadow 0.08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #3a86c0, 0 3px 10px rgba(0,0,0,0.35); }
+  .btn.green { background: linear-gradient(180deg, #ffffff, #b6ffb0); box-shadow: 0 5px 0 #3d9a35, 0 8px 20px rgba(0,0,0,0.35); }
+  .btn.small { font-size: 15px; padding: 10px 22px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #controls {
+    position: relative; z-index: 5;
+    display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  #overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; background: rgba(8, 25, 45, 0.78);
+    backdrop-filter: blur(4px); text-align: center; padding: 20px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 { font-size: 32px; text-shadow: 0 0 14px #7ec8ff; }
+  #overlay p { font-size: 18px; max-width: 580px; line-height: 1.5; color: #d6f0ff; }
+  #overlay .btn-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+
+  #soundToggle {
+    position: fixed; top: 12px; right: 14px; z-index: 20;
+    font-size: 22px; background: rgba(10,30,55,0.6);
+    border: 2px solid rgba(160,220,255,0.4); color: #fff;
+    border-radius: 50%; width: 44px; height: 44px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Прогресс-бар уровня */
+  #progressWrap {
+    position: relative; z-index: 5;
+    width: 100%; max-width: 960px;
+    height: 18px;
+    background: rgba(10, 30, 55, 0.5);
+    border: 2px solid rgba(160, 220, 255, 0.35);
+    border-radius: 12px;
+    overflow: hidden;
+    margin: 6px 0 0;
+  }
+  #progressBar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #7ec8ff, #b6ffb0);
+    box-shadow: 0 0 12px #7ec8ff;
+    transition: width 0.25s ease-out;
+  }
+
+  @media (max-width: 720px) {
+    .key { width: 42px; height: 42px; font-size: 16px; }
+    .key .finger { font-size: 7px; }
+    #bigLetter { font-size: 90px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="snow"></div>
+<button id="soundToggle" title="Звук вкл/выкл">🔊</button>
+
+<div id="hud">
+  <div class="item">Уровень: <span class="value" id="lvlLabel">1</span>/4</div>
+  <div class="item">Буква: <span class="value" id="letterLabel">—</span></div>
+  <div class="item">Правильно: <span class="value" id="scoreLabel">0</span></div>
+  <div class="item">⏱ <span class="value" id="timer">0.0</span> с</div>
+</div>
+
+<div id="progressWrap"><div id="progressBar"></div></div>
+
+<div id="taskArea">
+  <div id="taskLabel">Нажми клавишу</div>
+  <div id="bigLetter">—</div>
+  <div id="fingerHint"></div>
+</div>
+
+<div id="keyboard"></div>
+
+<div id="controls">
+  <button class="btn small" id="restartBtn" disabled>🔄 Начать заново</button>
+  <button class="btn small" id="repeatBtn" disabled>🔁 Повторить уровень</button>
+</div>
+
+<div id="overlay">
+  <h1>⌨️ Тренажёр «АПРО»</h1>
+  <p id="ovText">Буквы А, П, Р, О — все нажимаются указательными пальцами. 4 уровня: правая рука → левая рука → обе → все буквы.</p>
+  <div class="btn-row">
+    <button class="btn green" id="startBtn">▶ Старт</button>
+    <button class="btn" id="nextBtn" style="display:none;">→ Следующий уровень</button>
+  </div>
+</div>
+
+<script>
+/* ================== ЗВУК ================== */
+let soundOn = true;
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function beep(freq, dur = 0.08, type = 'sine', vol = 0.15) {
+  if (!soundOn) return;
+  initAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.value = vol;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  o.stop(audioCtx.currentTime + dur);
+}
+const sndGood = () => beep(720, 0.1, 'triangle', 0.18);
+const sndBad  = () => beep(180, 0.12, 'sawtooth', 0.12);
+const sndWin  = () => { beep(523,0.1); setTimeout(()=>beep(659,0.1),110); setTimeout(()=>beep(784,0.2),220); };
+
+/* ================== СНЕЖИНКИ ================== */
+const snowBox = document.getElementById('snow');
+const flakeChars = ['❄','❅','❆','•','*'];
+for (let i = 0; i < 50; i++) {
+  const f = document.createElement('div');
+  f.className = 'flake';
+  f.textContent = flakeChars[Math.floor(Math.random()*flakeChars.length)];
+  f.style.left = Math.random()*100 + 'vw';
+  f.style.fontSize = (8 + Math.random()*18) + 'px';
+  f.style.animationDuration = (7 + Math.random()*12) + 's';
+  f.style.animationDelay = (-Math.random()*12) + 's';
+  f.style.opacity = 0.35 + Math.random()*0.55;
+  snowBox.appendChild(f);
+}
+
+/* ================== ПАЛЬЦЫ ================== */
+const LETTERS = {
+  'А': { finger: 'левый указательный', short: 'Л' },
+  'П': { finger: 'левый указательный', short: 'Л' },
+  'Р': { finger: 'правый указательный', short: 'П' },
+  'О': { finger: 'правый указательный', short: 'П' },
+};
+
+/* ================== УРОВНИ (ДЛИННЫЕ) ================== */
+const LEVELS = [
+  { name: 'Уровень 1 — Правая рука',
+    desc: 'Буквы <b>Р</b> и <b>О</b>. Нажимай <b>правым указательным</b> пальцем. Не спеши!',
+    letters: ['Р', 'О'], tasks: 20 },
+
+  { name: 'Уровень 2 — Левая рука',
+    desc: 'Буквы <b>А</b> и <b>П</b>. Нажимай <b>левым указательным</b> пальцем. Не спеши!',
+    letters: ['А', 'П'], tasks: 20 },
+
+  { name: 'Уровень 3 — Обе руки (П и Р)',
+    desc: 'Буквы <b>П</b> (левый указательный) и <b>Р</b> (правый указательный). Переключай руки!',
+    letters: ['П', 'Р'], tasks: 24 },
+
+  { name: 'Уровень 4 — Все буквы АПРО',
+    desc: 'Все четыре буквы: <b>А</b>, <b>П</b> — левый указательный; <b>Р</b>, <b>О</b> — правый указательный. Вперёд!',
+    letters: ['А', 'П', 'Р', 'О'], tasks: 32 },
+];
+
+const KB_ROWS = [
+  ['Й','Ц','У','К','Е','Н','Г','Ш','Щ','З','Х','Ъ'],
+  ['Ф','Ы','В','А','П','Р','О','Л','Д','Ж','Э'],
+  ['Я','Ч','С','М','И','Т','Ь','Б','Ю'],
+];
+
+/* ================== СОСТОЯНИЕ ================== */
+const overlay    = document.getElementById('overlay');
+const ovText     = document.getElementById('ovText');
+const startBtn   = document.getElementById('startBtn');
+const nextBtn    = document.getElementById('nextBtn');
+const bigLetter  = document.getElementById('bigLetter');
+const fingerHint = document.getElementById('fingerHint');
+const keyboardEl = document.getElementById('keyboard');
+const lvlLabel   = document.getElementById('lvlLabel');
+const letterLabel= document.getElementById('letterLabel');
+const scoreLabel = document.getElementById('scoreLabel');
+const timerEl    = document.getElementById('timer');
+const restartBtn = document.getElementById('restartBtn');
+const repeatBtn  = document.getElementById('repeatBtn');
+const progressBar= document.getElementById('progressBar');
+
+let playing = false;
+let currentLevel = 0;
+let currentLetter = null;
+let sequence = [];
+let score = 0;
+let taskIndex = 0;
+let startTime = 0;
+let elapsed = 0;
+let timerRAF = null;
+const keyEls = {};
+
+/* ================== ГЕНЕРАЦИЯ ПОСЛЕДОВАТЕЛЬНОСТИ ================== */
+function generateSequence(letters, length) {
+  const seq = [];
+  let last = null;
+  let streak = 0;
+
+  for (let i = 0; i < length; i++) {
+    let candidates = letters.filter(l => !(l === last && streak >= 2));
+    if (candidates.length === 0) candidates = letters;
+
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    if (pick === last) streak++;
+    else { last = pick; streak = 1; }
+    seq.push(pick);
+  }
+  return seq;
+}
+
+/* ================== КЛАВИАТУРА ================== */
+function buildKeyboard(activeLetters) {
+  keyboardEl.innerHTML = '';
+  Object.keys(keyEls).forEach(k => delete keyEls[k]);
+
+  KB_ROWS.forEach((row, ri) => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'krow';
+    if (ri === 1) rowEl.style.marginLeft = '18px';
+    if (ri === 2) rowEl.style.marginLeft = '44px';
+
+    row.forEach(letter => {
+      const k = document.createElement('div');
+      k.className = 'key';
+      k.dataset.letter = letter;
+      k.innerHTML = `<span>${letter}</span>`;
+
+      if (activeLetters.includes(letter)) {
+        const f = document.createElement('span');
+        f.className = 'finger';
+        f.textContent = LETTERS[letter].short;
+        k.appendChild(f);
+      } else {
+        k.classList.add('dim');
+      }
+      keyboardEl.appendChild(k);
+      keyEls[letter] = k;
+    });
+    keyboardEl.appendChild(rowEl);
+  });
+}
+
+/* ================== ПРОГРЕСС ================== */
+function updateProgress() {
+  const cfg = LEVELS[currentLevel];
+  const pct = Math.min(100, (taskIndex / cfg.tasks) * 100);
+  progressBar.style.width = pct + '%';
+}
+
+/* ================== ПОКАЗ ЗАДАНИЯ ================== */
+function showTask() {
+  const cfg = LEVELS[currentLevel];
+  currentLetter = sequence[taskIndex];
+  bigLetter.textContent = currentLetter;
+  letterLabel.textContent = currentLetter;
+  fingerHint.textContent = '👆 ' + LETTERS[currentLetter].finger;
+
+  Object.values(keyEls).forEach(k => k.classList.remove('target'));
+  cfg.letters.forEach(l => {
+    if (keyEls[l]) keyEls[l].classList.add('target');
+  });
+
+  updateProgress();
+}
+
+/* ================== НАЖАТИЕ ================== */
+function onKeyDown(e) {
+  if (!playing) return;
+  const letter = e.key.toUpperCase();
+  const cfg = LEVELS[currentLevel];
+  const keyEl = keyEls[letter];
+
+  if (!cfg.letters.includes(letter)) return;
+
+  if (letter === currentLetter) {
+    sndGood();
+    if (keyEl) {
+      keyEl.classList.add('pressed');
+      setTimeout(() => keyEl.classList.remove('pressed'), 180);
+    }
+    bigLetter.classList.remove('bad');
+    bigLetter.classList.add('good');
+    setTimeout(() => bigLetter.classList.remove('good'), 350);
+
+    score++;
+    scoreLabel.textContent = score;
+    taskIndex++;
+    updateProgress();
+
+    if (taskIndex >= cfg.tasks) {
+      finishLevel();
+    } else {
+      setTimeout(showTask, 250);
+    }
+  } else {
+    sndBad();
+    if (keyEl) {
+      keyEl.classList.add('pressed');
+      setTimeout(() => keyEl.classList.remove('pressed'), 180);
+    }
+    bigLetter.classList.remove('good');
+    bigLetter.classList.add('bad');
+    setTimeout(() => bigLetter.classList.remove('bad'), 300);
+  }
+}
+
+/* ================== ТАЙМЕР ================== */
+function startTimer() {
+  startTime = performance.now();
+  elapsed = 0;
+  const tick = () => {
+    elapsed = (performance.now() - startTime) / 1000;
+    timerEl.textContent = elapsed.toFixed(1);
+    if (playing) timerRAF = requestAnimationFrame(tick);
+  };
+  timerRAF = requestAnimationFrame(tick);
+}
+function stopTimer() { cancelAnimationFrame(timerRAF); }
+
+/* ================== СТАРТ УРОВНЯ ================== */
+function startLevel(idx) {
+  currentLevel = idx;
+  const cfg = LEVELS[idx];
+
+  overlay.classList.add('hidden');
+  playing = true;
+  score = 0;
+  taskIndex = 0;
+  currentLetter = null;
+  scoreLabel.textContent = '0';
+  timerEl.textContent = '0.0';
+  lvlLabel.textContent = idx + 1;
+
+  buildKeyboard(cfg.letters);
+  sequence = generateSequence(cfg.letters, cfg.tasks);
+  taskIndex = 0;
+  currentLetter = null;
+  updateProgress();
+  showTask();
+  startTimer();
+
+  restartBtn.disabled = false;
+  repeatBtn.disabled = false;
+}
+
+/* ================== ФИНИШ УРОВНЯ ================== */
+function finishLevel() {
+  playing = false;
+  stopTimer();
+  sndWin();
+  Object.values(keyEls).forEach(k => k.classList.remove('target'));
+  fingerHint.textContent = '';
+  bigLetter.textContent = '🎉';
+  progressBar.style.width = '100%';
+
+  const cfg = LEVELS[currentLevel];
+  const isLast = currentLevel >= LEVELS.length - 1;
+
+  overlay.classList.remove('hidden');
+  overlay.querySelector('h1').textContent = '🎉 Уровень пройден!';
+  ovText.innerHTML =
+    `${cfg.name}<br><br>
+     Нажато: <b>${cfg.tasks}</b> букв<br>
+     ⏱ Время: <span style="color:#ffe680;font-weight:800">${elapsed.toFixed(1)} с</span><br>
+     Скорость: <span style="color:#ffe680;font-weight:800">${(cfg.tasks / elapsed * 60).toFixed(0)}</span> букв/мин`;
+
+  startBtn.style.display = 'none';
+  nextBtn.style.display = isLast ? 'none' : 'inline-block';
+  nextBtn.textContent = '→ Следующий уровень';
+  nextBtn.onclick = () => startLevel(currentLevel + 1);
+
+  if (isLast) {
+    overlay.querySelector('h1').textContent = '🏆 Все уровни пройдены!';
+    startBtn.style.display = 'inline-block';
+    startBtn.textContent = '🔄 Начать заново';
+    startBtn.onclick = () => showIntro(0);
+  }
+
+  restartBtn.disabled = true;
+  repeatBtn.disabled = false;
+  repeatBtn.onclick = () => startLevel(currentLevel);
+}
+
+/* ================== ИНТРО ================== */
+function showIntro(idx) {
+  currentLevel = idx;
+  const cfg = LEVELS[idx];
+  playing = false;
+
+  lvlLabel.textContent = idx + 1;
+  letterLabel.textContent = '—';
+  scoreLabel.textContent = '0';
+  timerEl.textContent = '0.0';
+  bigLetter.textContent = '—';
+  fingerHint.textContent = '';
+  progressBar.style.width = '0%';
+  buildKeyboard(cfg.letters);
+  Object.values(keyEls).forEach(k => k.classList.remove('target'));
+
+  overlay.querySelector('h1').textContent = cfg.name;
+  ovText.innerHTML = cfg.desc + `<br><br><span style="color:#ffe680">Заданий: ${cfg.tasks}</span>`;
+
+  startBtn.style.display = 'inline-block';
+  startBtn.textContent = '▶ Старт';
+  nextBtn.style.display = 'none';
+  startBtn.onclick = () => startLevel(idx);
+
+  overlay.classList.remove('hidden');
+  restartBtn.disabled = true;
+  repeatBtn.disabled = true;
+}
+
+/* ================== КНОПКИ ================== */
+restartBtn.onclick = () => {
+  stopTimer();
+  playing = false;
+  showIntro(0);
+};
+repeatBtn.onclick = () => startLevel(currentLevel);
+
+document.getElementById('soundToggle').onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? '🔊' : '🔇';
+  if (soundOn) beep(880, 0.08);
+};
+
+window.addEventListener('keydown', onKeyDown);
+
+/* ================== СТАРТ ================== */
+showIntro(0);
+</script>
+</body>
+</html>
