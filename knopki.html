@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>❄ Мышиный тренажёр — Зимний вызов ❄</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+  body {
+    font-family: 'Segoe UI', 'Comic Sans MS', sans-serif;
+    background: linear-gradient(180deg, #1b3a5c 0%, #2c5f8a 40%, #4a90c2 70%, #a8d8f0 100%);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #fff;
+  }
+
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .flake {
+    position: absolute; top: -20px; color: #fff; opacity: 0.85;
+    animation: fall linear infinite; text-shadow: 0 0 6px #bfe9ff;
+  }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+
+  #hud {
+    position: relative; z-index: 5; width: 100%; max-width: 900px;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 20px; margin-top: 8px;
+    background: rgba(10, 30, 55, 0.55); border-radius: 16px;
+    border: 2px solid rgba(160, 220, 255, 0.35);
+    backdrop-filter: blur(4px); font-size: 18px;
+  }
+  #hud .item { font-weight: 600; }
+  #hud .value { color: #ffe680; font-variant-numeric: tabular-nums; }
+
+  #field {
+    position: relative; z-index: 3; flex: 1; width: 100%; max-width: 900px;
+    margin: 12px 0; border-radius: 20px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px dashed rgba(190, 235, 255, 0.5);
+    overflow: hidden;
+    box-shadow: inset 0 0 60px rgba(120, 200, 255, 0.25);
+  }
+
+  .target {
+    position: absolute; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: rgba(0,0,0,0.55);
+    transition: transform 0.08s;
+    box-shadow: 0 0 14px rgba(255,255,255,0.6);
+    will-change: left, top;
+  }
+  .target:hover { transform: scale(1.06); }
+
+  .target.lmb   { background: radial-gradient(circle at 35% 35%, #ffffff, #7ec8ff 60%, #2f86d6); border: 3px solid #e8f7ff; }
+  .target.rmb   { background: radial-gradient(circle at 35% 35%, #fff0b3, #ffb340 60%, #d97a00); border: 3px solid #fff6d6; }
+  .target.chaos { background: radial-gradient(circle at 35% 35%, #ffffff, #c79bff 60%, #7a3fd6); border: 3px solid #efe0ff; }
+
+  .target .hits { pointer-events: none; font-size: 16px; }
+
+  /* Состояние "ждём второй клик" */
+  .target.armed {
+    animation: armPulse 0.55s ease-in-out infinite;
+    box-shadow: 0 0 22px 4px #ffe680, 0 0 14px #fff;
+  }
+  @keyframes armPulse {
+    0%, 100% { transform: scale(1.10); }
+    50%      { transform: scale(1.18); }
+  }
+
+  /* Мишень "провалила" двойной клик */
+  .target.failed { animation: failFlash 0.45s ease-out; }
+  @keyframes failFlash {
+    0%   { filter: brightness(1) saturate(1); }
+    25%  { filter: brightness(0.5) saturate(3) hue-rotate(-50deg); transform: scale(0.88); }
+    60%  { filter: brightness(1.4) saturate(2) hue-rotate(-50deg); transform: scale(1.05); }
+    100% { filter: brightness(1) saturate(1); transform: scale(1); }
+  }
+
+  .pop {
+    position: absolute; pointer-events: none; font-weight: 800;
+    font-size: 20px; color: #ffe680; text-shadow: 0 0 8px #000;
+    animation: popUp 0.6s ease-out forwards; z-index: 6;
+  }
+  .pop.bad { color: #ff8080; }
+  @keyframes popUp { to { transform: translateY(-40px); opacity: 0; } }
+
+  #overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; background: rgba(8, 25, 45, 0.72);
+    backdrop-filter: blur(3px); text-align: center; padding: 20px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 { font-size: 30px; margin-bottom: 4px; text-shadow: 0 0 14px #7ec8ff; }
+  #overlay p { font-size: 17px; max-width: 540px; line-height: 1.45; color: #d6f0ff; }
+
+  .btn {
+    font-family: inherit; font-size: 19px; font-weight: 700;
+    padding: 12px 34px; border: none; border-radius: 40px;
+    cursor: pointer; color: #0b2a44;
+    background: linear-gradient(180deg, #ffffff, #9fdcff);
+    box-shadow: 0 5px 0 #3a86c0, 0 8px 20px rgba(0,0,0,0.35);
+    transition: transform 0.08s, box-shadow 0.08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #3a86c0, 0 3px 10px rgba(0,0,0,0.35); }
+  .btn.green { background: linear-gradient(180deg, #ffffff, #b6ffb0); box-shadow: 0 5px 0 #3d9a35, 0 8px 20px rgba(0,0,0,0.35); }
+
+  .btn-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+
+  #controls {
+    position: relative; z-index: 5; display: flex; gap: 10px;
+    margin-bottom: 14px; flex-wrap: wrap; justify-content: center;
+  }
+  #controls .btn { font-size: 15px; padding: 9px 20px; }
+  #controls .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #soundToggle {
+    position: fixed; top: 12px; right: 14px; z-index: 20;
+    font-size: 22px; background: rgba(10,30,55,0.6);
+    border: 2px solid rgba(160,220,255,0.4); color: #fff;
+    border-radius: 50%; width: 44px; height: 44px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="snow"></div>
+<button id="soundToggle" title="Звук вкл/выкл">🔊</button>
+
+<div id="hud">
+  <div class="item">Уровень: <span class="value" id="lvlLabel">1</span>/4</div>
+  <div class="item">Мишени: <span class="value" id="targetsLabel">0/0</span></div>
+  <div class="item">⏱ <span class="value" id="timer">0.0</span> с</div>
+</div>
+
+<div id="field">
+  <div id="overlay">
+    <h1>❄ Мышиный тренажёр ❄</h1>
+    <p id="ovText">Нажимай кнопку «Старт» и выполняй задания. Следи за секундомером!</p>
+    <div class="btn-row">
+      <button class="btn green" id="startBtn">▶ Старт</button>
+      <button class="btn" id="nextBtn" style="display:none;">→ Следующий уровень</button>
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="btn" id="restartBtn" disabled>🔄 Начать заново</button>
+  <button class="btn" id="repeatBtn" disabled>🔁 Повторить уровень</button>
+  <button class="btn" id="skipBtn" disabled>⏭ Пропустить</button>
+</div>
+
+<script>
+/* ================== ЗВУК ================== */
+let soundOn = true;
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function beep(freq, dur = 0.08, type = 'sine', vol = 0.15) {
+  if (!soundOn) return;
+  initAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.value = vol;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  o.stop(audioCtx.currentTime + dur);
+}
+const sndHit   = () => beep(660, 0.08, 'triangle');
+const sndArm   = () => beep(880, 0.06, 'sine', 0.12);
+const sndBad   = () => beep(160, 0.14, 'sawtooth', 0.12);
+const sndFail  = () => { beep(220,0.1,'sawtooth',0.12); setTimeout(()=>beep(140,0.16,'sawtooth',0.12),90); };
+const sndWin   = () => { beep(523,0.1); setTimeout(()=>beep(659,0.1),110); setTimeout(()=>beep(784,0.18),220); };
+
+/* ================== СНЕЖИНКИ ================== */
+const snowBox = document.getElementById('snow');
+const flakeChars = ['❄','❅','❆','•','*'];
+for (let i = 0; i < 60; i++) {
+  const f = document.createElement('div');
+  f.className = 'flake';
+  f.textContent = flakeChars[Math.floor(Math.random()*flakeChars.length)];
+  f.style.left = Math.random()*100 + 'vw';
+  f.style.fontSize = (8 + Math.random()*18) + 'px';
+  f.style.animationDuration = (6 + Math.random()*12) + 's';
+  f.style.animationDelay = (-Math.random()*12) + 's';
+  f.style.opacity = 0.35 + Math.random()*0.55;
+  snowBox.appendChild(f);
+}
+
+/* ================== КОНФИГ УРОВНЕЙ ================== */
+const DOUBLE_WINDOW = 450; // мс на второй клик (уровень 2)
+
+const LEVELS = [
+  { name: '1. Неподвижные мишени — 1 клик ЛКМ',
+    desc: 'Кликай ЛЕВОЙ кнопкой мыши по каждой мишени один раз. Мишени стоят на месте.',
+    count: 8, moving: false, speed: 0, clicks: 1, mode: 'lmb', doubleClick: false },
+
+  { name: '2. Движущиеся мишени — ДВОЙНОЙ клик ЛКМ',
+    desc: 'Мишени медленно движутся. По каждой нужно сделать ДВОЙНОЙ клик ЛЕВОЙ кнопкой — два клика подряд не медленнее 0,45 с. Если второй клик опоздал — мишень сбрасывается, начинай заново!',
+    count: 6, moving: true, speed: 55, clicks: 2, mode: 'lmb', doubleClick: true },
+
+  { name: '3. Неподвижные мишени — 1 клик ПКМ',
+    desc: 'Мишени стоят на месте. Кликай ПРАВОЙ кнопкой мыши по каждой мишени один раз.',
+    count: 8, moving: false, speed: 0, clicks: 1, mode: 'rmb', doubleClick: false },
+
+  { name: '4. Хаос: движение + ЛКМ и ПКМ',
+    desc: 'Мишени движутся. На каждой указано, какой кнопкой кликать: Л (левая) или П (правая). Мишеней много — 7 синих и 7 оранжевых. Попадай точно!',
+    count: 14, moving: true, speed: 85, clicks: 1, mode: 'chaos', doubleClick: false },
+];
+
+/* ================== СОСТОЯНИЕ ================== */
+const field   = document.getElementById('field');
+const overlay = document.getElementById('overlay');
+const ovText  = document.getElementById('ovText');
+const startBtn= document.getElementById('startBtn');
+const nextBtn = document.getElementById('nextBtn');
+const lvlLabel= document.getElementById('lvlLabel');
+const tgtLabel= document.getElementById('targetsLabel');
+const timerEl = document.getElementById('timer');
+const restartBtn = document.getElementById('restartBtn');
+const repeatBtn  = document.getElementById('repeatBtn');
+const skipBtn    = document.getElementById('skipBtn');
+
+let currentLevel = 0;
+let playing = false;
+let targets = [];
+let targetsLeft = 0;
+let startTime = 0;
+let elapsed = 0;
+let timerRAF = null;
+let moveRAF = null;
+let lastFrame = 0;
+let totalScore = [];
+
+/* ================== УТИЛИТЫ ================== */
+const rand = (a, b) => a + Math.random() * (b - a);
+function fieldSize() { return { w: field.clientWidth, h: field.clientHeight }; }
+
+function startTimer() {
+  startTime = performance.now();
+  elapsed = 0;
+  const tick = () => {
+    elapsed = (performance.now() - startTime) / 1000;
+    timerEl.textContent = elapsed.toFixed(1);
+    if (playing) timerRAF = requestAnimationFrame(tick);
+  };
+  timerRAF = requestAnimationFrame(tick);
+}
+function stopTimer() { cancelAnimationFrame(timerRAF); }
+
+/* ================== СОЗДАНИЕ МИШЕНЕЙ ================== */
+function createTargets(cfg) {
+  const { w, h } = fieldSize();
+  const size = cfg.mode === 'chaos' ? 68 : 66;
+  const r = size / 2;
+
+  // Для chaos — готовим сбалансированный список кнопок (поровну ЛКМ и ПКМ), перемешанный
+  let btnQueue = null;
+  if (cfg.mode === 'chaos') {
+    const half = Math.floor(cfg.count / 2);
+    btnQueue = [
+      ...Array(half).fill('lmb'),
+      ...Array(cfg.count - half).fill('rmb')
+    ];
+    for (let i = btnQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [btnQueue[i], btnQueue[j]] = [btnQueue[j], btnQueue[i]];
+    }
+  }
+
+  for (let i = 0; i < cfg.count; i++) {
+    const el = document.createElement('div');
+    el.className = 'target';
+
+    let reqBtn = 'lmb';
+    if (cfg.mode === 'rmb') reqBtn = 'rmb';
+    if (cfg.mode === 'chaos') reqBtn = btnQueue[i];
+
+    el.classList.add(reqBtn === 'lmb' ? 'lmb' : 'rmb');
+    if (cfg.mode === 'chaos') el.classList.add('chaos');
+
+    let x, y, tries = 0;
+    do {
+      x = rand(r + 6, w - r - 6);
+      y = rand(r + 6, h - r - 6);
+      tries++;
+    } while (tries < 60 && targets.some(t => Math.hypot(t.x - x, t.y - y) < size + 8));
+
+    let vx = 0, vy = 0;
+    if (cfg.moving) {
+      const ang = rand(0, Math.PI * 2);
+      vx = Math.cos(ang) * cfg.speed;
+      vy = Math.sin(ang) * cfg.speed;
+    }
+
+    const need = cfg.clicks;
+    el.style.width = size + 'px';
+    el.style.height = size + 'px';
+    el.style.left = (x - r) + 'px';
+    el.style.top  = (y - r) + 'px';
+
+    if (cfg.mode === 'chaos') {
+      el.innerHTML = `<span class="hits">${reqBtn === 'lmb' ? 'Л' : 'П'}</span>`;
+    } else if (cfg.doubleClick) {
+      el.innerHTML = `<span class="hits">2×</span>`;
+    } else {
+      el.innerHTML = `<span class="hits">${reqBtn === 'lmb' ? 'Л' : 'П'}</span>`;
+    }
+
+    const t = { el, x, y, vx, vy, r, hits: 0, need, reqBtn, dead: false,
+                armed: false, armTimer: null };
+    targets.push(t);
+    field.appendChild(el);
+
+    /* ---------- ОБРАБОТКА КЛИКА ---------- */
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (!playing || t.dead) return;
+
+      const isLeft  = e.button === 0;
+      const isRight = e.button === 2;
+
+      let okBtn = false;
+      if (reqBtn === 'lmb') okBtn = isLeft;
+      else if (reqBtn === 'rmb') okBtn = isRight;
+      if (cfg.mode === 'chaos')
+        okBtn = (reqBtn === 'lmb' && isLeft) || (reqBtn === 'rmb' && isRight);
+
+      if (!okBtn) {
+        sndBad();
+        flashWrong(el);
+        return;
+      }
+
+      /* ---------- РЕЖИМ ДВОЙНОГО КЛИКА (уровень 2) ---------- */
+      if (cfg.doubleClick) {
+        if (!t.armed) {
+          t.armed = true;
+          t.hits = 1;
+          el.classList.add('armed');
+          sndArm();
+          spawnPop(t.x, t.y, '1…', false);
+
+          t.armTimer = setTimeout(() => {
+            if (t.dead || !t.armed) return;
+            failDouble(t);
+          }, DOUBLE_WINDOW);
+        } else {
+          clearTimeout(t.armTimer);
+          t.armed = false;
+          t.hits = 2;
+          el.classList.remove('armed');
+          sndHit();
+          spawnPop(t.x, t.y, '2× ✓', false);
+          killTarget(t);
+        }
+        return;
+      }
+
+      /* ---------- ОБЫЧНЫЙ РЕЖИМ (1 клик) ---------- */
+      t.hits++;
+      sndHit();
+      spawnPop(t.x, t.y, '✓', false);
+      if (t.hits >= t.need) killTarget(t);
+      else {
+        const span = el.querySelector('.hits');
+        if (span) span.textContent = (t.need - t.hits);
+      }
+    });
+
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  targetsLeft = cfg.count;
+  updateTargetsLabel();
+}
+
+/* Провал двойного клика: сброс мишени */
+function failDouble(t) {
+  t.armed = false;
+  t.hits = 0;
+  t.el.classList.remove('armed');
+  t.el.classList.add('failed');
+  sndFail();
+  spawnPop(t.x, t.y, '✗ сброс', true);
+  setTimeout(() => t.el.classList.remove('failed'), 500);
+}
+
+function flashWrong(el) {
+  el.style.filter = 'brightness(0.6) saturate(2) hue-rotate(-40deg)';
+  setTimeout(() => el.style.filter = '', 150);
+}
+
+function killTarget(t) {
+  t.dead = true;
+  if (t.armTimer) clearTimeout(t.armTimer);
+  t.el.style.pointerEvents = 'none';
+  t.el.style.transition = 'transform 0.18s, opacity 0.18s';
+  t.el.style.transform = 'scale(0.2)';
+  t.el.style.opacity = '0';
+  setTimeout(() => t.el.remove(), 200);
+
+  targetsLeft--;
+  updateTargetsLabel();
+  if (targetsLeft === 0) finishLevel();
+}
+
+function updateTargetsLabel() {
+  const cfg = LEVELS[currentLevel];
+  tgtLabel.textContent = (cfg.count - targetsLeft) + '/' + cfg.count;
+}
+
+/* ================== ВСПЛЫВАШКИ ================== */
+function spawnPop(x, y, text, bad) {
+  const p = document.createElement('div');
+  p.className = 'pop' + (bad ? ' bad' : '');
+  p.textContent = text;
+  p.style.left = (x - 12) + 'px';
+  p.style.top  = (y - 12) + 'px';
+  field.appendChild(p);
+  setTimeout(() => p.remove(), 600);
+}
+
+/* ================== ДВИЖЕНИЕ ================== */
+function moveLoop(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05);
+  lastFrame = now;
+  const { w, h } = fieldSize();
+
+  for (const t of targets) {
+    if (t.dead) continue;
+    if (t.vx === 0 && t.vy === 0) continue;
+
+    t.x += t.vx * dt;
+    t.y += t.vy * dt;
+
+    if (t.x - t.r < 0) { t.x = t.r; t.vx *= -1; }
+    if (t.x + t.r > w) { t.x = w - t.r; t.vx *= -1; }
+    if (t.y - t.r < 0) { t.y = t.r; t.vy *= -1; }
+    if (t.y + t.r > h) { t.y = h - t.r; t.vy *= -1; }
+
+    t.el.style.left = (t.x - t.r) + 'px';
+    t.el.style.top  = (t.y - t.r) + 'px';
+  }
+
+  if (playing) moveRAF = requestAnimationFrame(moveLoop);
+}
+
+/* ================== ЗАПУСК УРОВНЯ ================== */
+function startLevel(idx) {
+  currentLevel = idx;
+  const cfg = LEVELS[idx];
+
+  clearField();
+  lvlLabel.textContent = idx + 1;
+  overlay.classList.add('hidden');
+  playing = true;
+
+  restartBtn.disabled = false;
+  repeatBtn.disabled = false;
+  skipBtn.disabled = idx >= LEVELS.length - 1;
+
+  createTargets(cfg);
+  startTimer();
+
+  lastFrame = performance.now();
+  if (cfg.moving) moveRAF = requestAnimationFrame(moveLoop);
+}
+
+function clearField() {
+  cancelAnimationFrame(moveRAF);
+  cancelAnimationFrame(timerRAF);
+  targets.forEach(t => {
+    if (t.armTimer) clearTimeout(t.armTimer);
+    t.el.remove();
+  });
+  targets = [];
+  field.querySelectorAll('.pop').forEach(p => p.remove());
+}
+
+/* ================== ФИНИШ УРОВНЯ ================== */
+function finishLevel() {
+  playing = false;
+  stopTimer();
+  cancelAnimationFrame(moveRAF);
+  sndWin();
+
+  const time = elapsed;
+  totalScore[currentLevel] = time;
+
+  const cfg = LEVELS[currentLevel];
+  const isLast = currentLevel >= LEVELS.length - 1;
+
+  ovText.innerHTML = `<b>${cfg.name}</b><br><br>
+    ✅ Уровень пройден!<br>
+    ⏱ Твоё время: <span style="color:#ffe680;font-weight:800;font-size:24px">${time.toFixed(2)} с</span>`;
+
+  startBtn.style.display = 'none';
+  nextBtn.style.display = isLast ? 'none' : 'inline-block';
+  nextBtn.textContent = '→ Следующий уровень';
+  overlay.classList.remove('hidden');
+
+  if (isLast) showFinal();
+  else nextBtn.onclick = () => startLevel(currentLevel + 1);
+
+  restartBtn.disabled = true;
+  repeatBtn.disabled = false;
+  skipBtn.disabled = true;
+}
+
+function showFinal() {
+  const total = totalScore.reduce((a, b) => a + (b || 0), 0);
+  ovText.innerHTML = `<b>🎉 Поздравляем! Все 4 уровня пройдены!</b><br><br>
+    ⏱ Общее время: <span style="color:#ffe680;font-weight:800;font-size:26px">${total.toFixed(2)} с</span><br><br>
+    ${totalScore.map((t, i) => `Ур. ${i+1}: ${t.toFixed(2)} с`).join(' &nbsp;•&nbsp; ')}`;
+  startBtn.style.display = 'inline-block';
+  startBtn.textContent = '🔄 Начать заново';
+  nextBtn.style.display = 'none';
+  startBtn.onclick = () => {
+    totalScore = [];
+    currentLevel = 0;
+    showLevelIntro(0);
+  };
+}
+
+/* ================== ИНТРО УРОВНЯ ================== */
+function showLevelIntro(idx) {
+  currentLevel = idx;
+  const cfg = LEVELS[idx];
+  clearField();
+  playing = false;
+
+  lvlLabel.textContent = idx + 1;
+  tgtLabel.textContent = '0/' + cfg.count;
+  timerEl.textContent = '0.0';
+
+  ovText.innerHTML = `<b>${cfg.name}</b><br><br>${cfg.desc}`;
+  startBtn.style.display = 'inline-block';
+  startBtn.textContent = '▶ Старт';
+  nextBtn.style.display = 'none';
+  startBtn.onclick = () => startLevel(idx);
+
+  overlay.classList.remove('hidden');
+  restartBtn.disabled = true;
+  repeatBtn.disabled = true;
+  skipBtn.disabled = true;
+}
+
+/* ================== КНОПКИ УПРАВЛЕНИЯ ================== */
+restartBtn.onclick = () => { totalScore = []; showLevelIntro(0); };
+repeatBtn.onclick  = () => startLevel(currentLevel);
+skipBtn.onclick    = () => { if (currentLevel < LEVELS.length - 1) startLevel(currentLevel + 1); };
+
+document.getElementById('soundToggle').onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? '🔊' : '🔇';
+  if (soundOn) beep(880, 0.08);
+};
+
+field.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* ================== СТАРТ ================== */
+showLevelIntro(0);
+
+window.addEventListener('resize', () => {
+  const { w, h } = fieldSize();
+  targets.forEach(t => {
+    t.x = Math.max(t.r, Math.min(w - t.r, t.x));
+    t.y = Math.max(t.r, Math.min(h - t.r, t.y));
+    t.el.style.left = (t.x - t.r) + 'px';
+    t.el.style.top  = (t.y - t.r) + 'px';
+  });
+});
+</script>
+</body>
+</html>
